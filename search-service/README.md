@@ -171,6 +171,8 @@ The problem set is defined once in `internal/httperr` and reused by every endpoi
 
 ### Run locally against a running Platform Mesh instance
 
+Use a **kcp kubeconfig**, not the kubeconfig for the Kubernetes cluster hosting kcp, for the service's `--kubeconfig` flag. Platform Mesh can generate a dedicated `search-service-kubeconfig` Secret through `extraProviderConnections`; see [kubeconfig types and retrieval](../docs/installation.md#kubeconfig-types-and-retrieval) for how to obtain it and choose a reachable endpoint. Use the hosting-cluster kubeconfig for the port-forward commands below.
+
 #### Port forwards
 
 ```sh
@@ -191,11 +193,10 @@ Fill the values and run:
 
 ```sh
 go run . serve \
-  --kubeconfig ~/.kube/config \
+  --kubeconfig ./search-service.kubeconfig \
   --is-local=true \
   --opensearch-url http://localhost:9200 \
   --openfga-grpc-addr localhost:8081
-  --api-export-endpoint-slice-name=search.platform-mesh.io
 ```
 
 ### Run locally
@@ -207,7 +208,7 @@ export OPENSEARCH_USERNAME=<username>
 export OPENSEARCH_PASSWORD=<password>
 
 go run . serve \
-  --kubeconfig ~/.kube/config \
+  --kubeconfig ./search-service.kubeconfig \
   --is-local=true \
   --opensearch-url http://localhost:9200 \
   --openfga-grpc-addr localhost:8081
