@@ -88,8 +88,16 @@ func BuildQueryBody(req search.OpenSearchQuery) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	fields := lexicalSearchFields(req.Fields)
-	semanticFields := prefixedFields("semantic_fields", stringset.DedupeSorted(req.SemanticFields))
+	var lexicalFields []string
+	if len(req.ExactFields) > 0 || len(req.FilterableSearchFields) > 0 {
+		parts := make([]string, 0, len(req.ExactFields)+len(req.FilterableSearchFields))
+		parts = append(parts, prefixedFields("default_fields", req.ExactFields)...)
+		parts = append(parts, prefixedFields("filterable_fields", req.FilterableSearchFields)...)
+		lexicalFields = stringset.DedupeSorted(parts)
+	} else {
+		lexicalFields = lexicalSearchFields(req.Fields)
+	}
+	semanticFields := prefixedFields("semantic_fields", req.SemanticFields)
 	filters := normalizeFilters(req.Filters)
 	accountFGAObjects := stringset.DedupeSorted(req.AccountFGAObjects)
 
@@ -103,18 +111,23 @@ func BuildQueryBody(req search.OpenSearchQuery) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("build semantic query clause: %w", err)
 		}
+	} else if len(semanticFields) > 0 {
+		semanticClause, err := buildSemanticQueryClause(query, semanticFields)
+		if err != nil {
+			return nil, fmt.Errorf("build semantic query clause for hybrid mode: %w", err)
+		}
+		if len(lexicalFields) == 0 {
+			queryClause = semanticClause
+		} else {
+			queryClause = map[string]any{
+				"bool": map[string]any{
+					"should":               []any{buildLexicalQueryClause(query, lexicalFields), semanticClause},
+					"minimum_should_match": 1,
+				},
+			}
+		}
 	} else {
-		simple := map[string]any{
-			"query":            query,
-			"default_operator": "and",
-			"lenient":          true,
-		}
-		if len(fields) > 0 {
-			simple["fields"] = fields
-		}
-		queryClause = map[string]any{
-			"simple_query_string": simple,
-		}
+		queryClause = buildLexicalQueryClause(query, lexicalFields)
 	}
 
 	if len(filters) > 0 || len(accountFGAObjects) > 0 {
@@ -153,6 +166,7 @@ func BuildQueryBody(req search.OpenSearchQuery) ([]byte, error) {
 		"query":            queryClause,
 		"track_total_hits": true,
 		"sort":             sortClause(req.SortField, req.SortOrder),
+		"_source":          map[string]any{"excludes": []string{"semantic_fields"}},
 	}
 
 	if len(req.SearchAfter) > 0 {
@@ -203,6 +217,18 @@ func sortClause(field, order string) []map[string]any {
 			"unmapped_type": "keyword",
 		},
 	}}, tiebreakers...)
+}
+
+func buildLexicalQueryClause(query string, fields []string) map[string]any {
+	simple := map[string]any{
+		"query":            query,
+		"default_operator": "and",
+		"lenient":          true,
+	}
+	if len(fields) > 0 {
+		simple["fields"] = fields
+	}
+	return map[string]any{"simple_query_string": simple}
 }
 
 func buildSemanticQueryClause(query string, semanticFields []string) (map[string]any, error) {
@@ -256,19 +282,7 @@ func (c *Client) Search(ctx context.Context, query search.OpenSearchQuery) (sear
 		return search.OpenSearchPage{}, fmt.Errorf("at least one OpenSearch index is required")
 	}
 
-	body, err := BuildQueryBody(search.OpenSearchQuery{
-		Query:             query.Query,
-		Fields:            query.Fields,
-		SemanticFields:    query.SemanticFields,
-		Mode:              query.Mode,
-		Filters:           query.Filters,
-		AccountFGAObjects: query.AccountFGAObjects,
-		Size:              query.Size,
-		SearchAfter:       query.SearchAfter,
-		AggregationField:  query.AggregationField,
-		SortField:         query.SortField,
-		SortOrder:         query.SortOrder,
-	})
+	body, err := BuildQueryBody(query)
 	if err != nil {
 		return search.OpenSearchPage{}, fmt.Errorf("build OpenSearch query body: %w", err)
 	}
@@ -472,10 +486,8 @@ func prefixedField(prefix, field string) string {
 	if field == "" {
 		return ""
 	}
-	for _, existingPrefix := range []string{"default_fields.", "semantic_fields.", "filterable_fields."} {
-		if strings.HasPrefix(field, existingPrefix) {
-			return field
-		}
+	for _, p := range []string{"default_fields.", "semantic_fields.", "filterable_fields."} {
+		field = strings.TrimPrefix(field, p)
 	}
 	return prefix + "." + field
 }

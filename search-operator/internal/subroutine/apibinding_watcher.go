@@ -274,6 +274,26 @@ func boundSchemasForBinding(ctx context.Context, providerClient ctrlruntimeclien
 // maxSchemaWalkDepth bounds recursion into pathological / deeply nested schemas.
 const maxSchemaWalkDepth = 10
 
+// wellKnownMetadataProperties are the Kubernetes ObjectMeta fields that every
+// resource carries but that CRD schemas leave implicit (metadata is typed as a
+// bare "object" with no Properties). We inject them so the search index can
+// reference metadata.name, metadata.labels, etc.
+//
+// MUST:   namespace, name, uid
+// SHOULD: resourceVersion, generation, creationTimestamp, deletionTimestamp, labels, annotations
+// See: https://github.com/kubernetes/community/blob/main/contributors/devel/sig-architecture/api-conventions.md
+var wellKnownMetadataProperties = map[string]apiextensionsv1.JSONSchemaProps{
+	"name":              {Type: "string"},
+	"namespace":         {Type: "string"},
+	"uid":               {Type: "string"},
+	"resourceVersion":   {Type: "string"},
+	"generation":        {Type: "integer"},
+	"creationTimestamp": {Type: "string", Format: "date-time"},
+	"deletionTimestamp": {Type: "string", Format: "date-time"},
+	"labels":            {Type: "object", AdditionalProperties: &apiextensionsv1.JSONSchemaPropsOrBool{Allows: true}},
+	"annotations":       {Type: "object", AdditionalProperties: &apiextensionsv1.JSONSchemaPropsOrBool{Allows: true}},
+}
+
 // collectLeafFields walks the schema's Properties recursively and returns the scalar type of
 // every leaf field, keyed by its dot-notation path. A leaf is any node with no child Properties,
 // which includes scalars, arrays, and map-typed (additionalProperties) nodes. Arrays and maps are
@@ -285,6 +305,9 @@ func collectLeafFields(root *apiextensionsv1.JSONSchemaProps) map[string]pmsearc
 	walk = func(prefix string, node *apiextensionsv1.JSONSchemaProps, depth int) {
 		if node == nil {
 			return
+		}
+		if prefix == "metadata" && node.Type == "object" && len(node.Properties) == 0 {
+			node.Properties = wellKnownMetadataProperties
 		}
 		if depth > maxSchemaWalkDepth || len(node.Properties) == 0 {
 			if prefix != "" {

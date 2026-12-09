@@ -225,3 +225,90 @@ func TestResolveFieldsForSchemaTypesDefaultFields(t *testing.T) {
 		t.Fatalf("defaultFieldTypes = %v, want %v", fields.defaultFieldTypes, want)
 	}
 }
+
+// TestCollectLeafFieldsAccountSchema validates collectLeafFields against the real
+// Account CRD schema (core.platform-mesh.io/v1alpha1), including the well-known
+// ObjectMeta sub-fields injected for bare metadata nodes.
+func TestCollectLeafFieldsAccountSchema(t *testing.T) {
+	conditionProps := map[string]apiextensionsv1.JSONSchemaProps{
+		"lastTransitionTime": {Type: "string", Format: "date-time"},
+		"message":            {Type: "string"},
+		"observedGeneration": {Type: "integer"},
+		"reason":             {Type: "string"},
+		"status":             {Type: "string"},
+		"type":               {Type: "string"},
+	}
+
+	extensionProps := map[string]apiextensionsv1.JSONSchemaProps{
+		"apiVersion":         {Type: "string"},
+		"kind":               {Type: "string"},
+		"metadataGoTemplate": {XPreserveUnknownFields: boolPtr(true)},
+		"readyConditionType": {Type: "string"},
+		"specGoTemplate":     {XPreserveUnknownFields: boolPtr(true)},
+	}
+
+	root := objectSchema(map[string]apiextensionsv1.JSONSchemaProps{
+		"apiVersion": {Type: "string"},
+		"kind":       {Type: "string"},
+		"metadata":   {Type: "object"}, // bare ObjectMeta — no Properties declared
+		"spec": objectSchema(map[string]apiextensionsv1.JSONSchemaProps{
+			"creator":     {Type: "string"},
+			"data":        {Type: "object", XPreserveUnknownFields: boolPtr(true)},
+			"description": {Type: "string"},
+			"displayName": {Type: "string"},
+			"extensions": {
+				Type: "array",
+				Items: &apiextensionsv1.JSONSchemaPropsOrArray{
+					Schema: &apiextensionsv1.JSONSchemaProps{
+						Type:       "object",
+						Properties: extensionProps,
+					},
+				},
+			},
+			"type": {Type: "string"},
+		}),
+		"status": objectSchema(map[string]apiextensionsv1.JSONSchemaProps{
+			"conditions": {
+				Type: "array",
+				Items: &apiextensionsv1.JSONSchemaPropsOrArray{
+					Schema: &apiextensionsv1.JSONSchemaProps{
+						Type:       "object",
+						Properties: conditionProps,
+					},
+				},
+			},
+			"nextReconcileTime": {Type: "string", Format: "date-time"},
+			"observedGeneration": {Type: "integer"},
+		}),
+	})
+
+	got := collectLeafFields(&root)
+
+	want := map[string]pmsearchv1alpha1.FieldType{
+		"apiVersion":                 pmsearchv1alpha1.FieldTypeString,
+		"kind":                       pmsearchv1alpha1.FieldTypeString,
+		"metadata.name":              pmsearchv1alpha1.FieldTypeString,
+		"metadata.namespace":         pmsearchv1alpha1.FieldTypeString,
+		"metadata.uid":               pmsearchv1alpha1.FieldTypeString,
+		"metadata.resourceVersion":   pmsearchv1alpha1.FieldTypeString,
+		"metadata.generation":        pmsearchv1alpha1.FieldTypeInteger,
+		"metadata.creationTimestamp": pmsearchv1alpha1.FieldTypeDate,
+		"metadata.deletionTimestamp": pmsearchv1alpha1.FieldTypeDate,
+		"metadata.labels":            "",
+		"metadata.annotations":       "",
+		"spec.creator":               pmsearchv1alpha1.FieldTypeString,
+		"spec.data":                  "",
+		"spec.description":           pmsearchv1alpha1.FieldTypeString,
+		"spec.displayName":           pmsearchv1alpha1.FieldTypeString,
+		"spec.extensions":            "",
+		"spec.type":                  pmsearchv1alpha1.FieldTypeString,
+		"status.conditions":          "",
+		"status.nextReconcileTime":   pmsearchv1alpha1.FieldTypeDate,
+		"status.observedGeneration":  pmsearchv1alpha1.FieldTypeInteger,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("collectLeafFields(Account schema) =\n  %v\nwant\n  %v", got, want)
+	}
+}
+
+func boolPtr(b bool) *bool { return &b }
