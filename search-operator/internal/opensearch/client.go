@@ -242,6 +242,28 @@ func (c *Client) UpdateIndexReplicas(ctx context.Context, indexName string, numb
 	return nil
 }
 
+// UpdateIndexMapping merges the desired mapping into an existing index. OpenSearch
+// preserves existing fields and documents, and rejects incompatible type changes.
+func (c *Client) UpdateIndexMapping(ctx context.Context, indexName, mapping string) (err error) {
+	start := time.Now()
+	defer func() {
+		labelResult := "success"
+		if err != nil {
+			labelResult = "error"
+		}
+		metrics.OpenSearchOperationsTotal.WithLabelValues("update_mapping", labelResult).Inc()
+		metrics.OpenSearchOperationDuration.WithLabelValues("update_mapping").Observe(time.Since(start).Seconds())
+	}()
+	_, err = c.api.Indices.Mapping.Put(ctx, opensearchapi.MappingPutReq{
+		Indices: []string{indexName},
+		Body:    strings.NewReader(mapping),
+	})
+	if err != nil {
+		return fmt.Errorf("failed to update mapping for index %s: %w", indexName, err)
+	}
+	return nil
+}
+
 // EnsureAliases ensures that all provided aliases exist for the given index.
 func (c *Client) EnsureAliases(ctx context.Context, indexName string, aliases []string) error {
 	log := logger.LoadLoggerFromContext(ctx)

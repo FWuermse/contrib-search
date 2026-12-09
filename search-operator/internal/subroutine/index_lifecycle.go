@@ -154,18 +154,19 @@ func (s *IndexLifecycleSubroutine) Process(ctx context.Context, instance runtime
 		}
 	}
 
+	mapping, err := opensearch.DefaultIndexMapping(opensearch.FieldMappings{
+		Default:      searchIndex.Spec.DefaultFields,
+		DefaultTypes: searchIndex.Spec.DefaultFieldTypes,
+		Semantic:     searchIndex.Spec.SemanticFields,
+		Filterable:   searchIndex.Spec.FilterableFields,
+	}, s.semanticModelID)
+	if err != nil {
+		return ctrl.Result{}, errors.NewOperatorError(fmt.Errorf("failed to build index mapping for %q: %w", useIndexName, err), false, false)
+	}
+
 	created := false
 	replicasUpdated := false
 	if !desiredExists && !legacyExists {
-		mapping, err := opensearch.DefaultIndexMapping(opensearch.FieldMappings{
-			Default:      searchIndex.Spec.DefaultFields,
-			DefaultTypes: searchIndex.Spec.DefaultFieldTypes,
-			Semantic:     searchIndex.Spec.SemanticFields,
-			Filterable:   searchIndex.Spec.FilterableFields,
-		}, s.semanticModelID)
-		if err != nil {
-			return ctrl.Result{}, errors.NewOperatorError(fmt.Errorf("failed to build index mapping for %q: %w", desiredIndexName, err), false, false)
-		}
 		if err := s.osClient.CreateIndex(ctx, desiredIndexName, numberShards, numReplicas, mapping); err != nil {
 			return ctrl.Result{}, errors.NewOperatorError(fmt.Errorf("failed to create index %q: %w", desiredIndexName, err), true, true)
 		}
@@ -206,6 +207,12 @@ func (s *IndexLifecycleSubroutine) Process(ctx context.Context, instance runtime
 				Int32("numberOfReplicas", numReplicas).
 				Msg("updated existing index replicas")
 			replicasUpdated = true
+		}
+	}
+
+	if !created {
+		if err := s.osClient.UpdateIndexMapping(ctx, useIndexName, mapping); err != nil {
+			return ctrl.Result{}, errors.NewOperatorError(fmt.Errorf("failed to update index mapping for %q: %w", useIndexName, err), true, true)
 		}
 	}
 
