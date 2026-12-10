@@ -26,6 +26,7 @@ import (
 
 	pmsearchv1alpha1 "go.platform-mesh.io/search-operator/api/v1alpha1"
 	"go.platform-mesh.io/search-operator/internal/opensearch"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -53,7 +54,9 @@ func TestIndexLifecycleUpdatesExistingMapping(t *testing.T) {
 						w.WriteHeader(http.StatusNotFound)
 					}
 				case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/"+tc.indexName+"/_settings/"):
-					fmt.Fprintf(w, `{"%s":{"settings":{"index":{"number_of_shards":"1","number_of_replicas":"0"}}}}`, tc.indexName)
+					if _, err := fmt.Fprintf(w, `{"%s":{"settings":{"index":{"number_of_shards":"1","number_of_replicas":"0"}}}}`, tc.indexName); err != nil {
+						t.Errorf("write test response: %v", err)
+					}
 				case r.Method == http.MethodPut && r.URL.Path == "/"+tc.indexName+"/_mapping":
 					updates++
 					var body struct {
@@ -79,12 +82,18 @@ func TestIndexLifecycleUpdatesExistingMapping(t *testing.T) {
 					}
 					if tc.rejectMapping {
 						w.WriteHeader(http.StatusBadRequest)
-						fmt.Fprint(w, `{"error":{"type":"illegal_argument_exception","reason":"incompatible mapping"},"status":400}`)
+						if _, err := fmt.Fprint(w, `{"error":{"type":"illegal_argument_exception","reason":"incompatible mapping"},"status":400}`); err != nil {
+							t.Errorf("write test response: %v", err)
+						}
 						return
 					}
-					fmt.Fprint(w, `{"acknowledged":true}`)
+					if _, err := fmt.Fprint(w, `{"acknowledged":true}`); err != nil {
+						t.Errorf("write test response: %v", err)
+					}
 				case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/_alias/"):
-					fmt.Fprint(w, `{"acknowledged":true}`)
+					if _, err := fmt.Fprint(w, `{"acknowledged":true}`); err != nil {
+						t.Errorf("write test response: %v", err)
+					}
 				default:
 					t.Errorf("unexpected request (must not recreate or delete index): %s %s", r.Method, r.URL.Path)
 					w.WriteHeader(http.StatusInternalServerError)

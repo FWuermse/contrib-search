@@ -277,7 +277,7 @@ func TestCollectLeafFieldsAccountSchema(t *testing.T) {
 					},
 				},
 			},
-			"nextReconcileTime": {Type: "string", Format: "date-time"},
+			"nextReconcileTime":  {Type: "string", Format: "date-time"},
 			"observedGeneration": {Type: "integer"},
 		}),
 	})
