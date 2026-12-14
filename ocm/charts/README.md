@@ -24,3 +24,19 @@ optional:
 | `extraReferences:` | additional `componentReferences` of the service component |
 
 Charts without such a file use the defaults.
+
+Search uses `flat: true` for both `search-operator` and `search-service`, so
+each component exposes the `chart` resource that a ManagedProvider deploys
+by default. The aggregate `github.com/platform-mesh/contrib-search:V` references
+both components. Their image components retain the digest-pinned image and SBOMs.
+Before packaging, the publisher sets each staged chart's `image.name` and
+`image.tag` from its published image component, including the digest.
+
+Push a `v<version>` tag to publish images, charts and the OCM aggregate to
+`ghcr.io/<owner>/contrib-search`. Alternatively, run the `release` workflow with
+a version; the shared publisher workflow creates the tag and triggers the same
+pipeline. Manual releases require the `PM_PUBLISHER_PRIVATE_KEY` repository
+secret, as in contrib-eventing. The `prerelease` workflow publishes the same
+component structure with a generated development version. OCM signing remains
+optional through `OCM_SIGNING_ENABLED`, `OCM_SIGNING_PRIVATE_KEY` and
+`OCM_SIGNING_CERT`.

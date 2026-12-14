@@ -59,6 +59,8 @@ for chart_yaml in "$dest"/*/Chart.yaml; do
   "$YQ" -i '.version = strenv(version)' "$chart_yaml"
   if grep -qx "$name" <<<"$inhouse"; then
     "$YQ" -i '.appVersion = strenv(image_tag)' "$chart_yaml"
+    # An explicit latest tag takes precedence over appVersion.
+    "$YQ" -i '.image.tag = strenv(image_tag)' "$(dirname "$chart_yaml")/values.yaml"
   fi
   if "$YQ" -e '.dependencies' "$chart_yaml" >/dev/null 2>&1; then
     "$YQ" -i '(.dependencies[] | select(.repository | test("^file://"))).version = strenv(version)' "$chart_yaml"

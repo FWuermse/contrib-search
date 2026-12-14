@@ -1,0 +1,2 @@
+# Expose the chart directly for ManagedProvider OCM deployment.
+flat: true
