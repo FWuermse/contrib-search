@@ -265,6 +265,17 @@ if [[ "$SKIP_CHARTS" != "true" ]]; then
       log "chart $name:$version already published"
       continue
     fi
+    # Pin the staged chart to the image published before this aggregate job,
+    # including its registry namespace when releasing from a fork.
+    image_component="$(jq -r .imageComponent <<<"$chart")"
+    image_version="$(jq -r .imageVersion <<<"$chart")"
+    if grep -qx "$name" <<<"$inhouse_charts" && [[ -n "$image_component" ]]; then
+      image_ref="$("$OCM" get component-version "$OCM_REPO//$image_component:$image_version" -o json |
+        jq -er '(if type == "array" then .[0] else . end) | .component.resources[] | select(.name == "image") | .access.imageReference')"
+      [[ "$image_ref" == *@sha256:* ]] || die "$image_component:$image_version has no image digest"
+      export image_name="${image_ref%@*}" image_tag="v$image_version@${image_ref#*@}"
+      "$YQ" -i '.image.name = strenv(image_name) | .image.tag = strenv(image_tag)' "$STAGED/$name/values.yaml"
+    fi
     log "packaging and pushing chart $name:$version"
     "$HELM" package "$STAGED/$name" --destination "$tmp" >/dev/null
     retry 3 "$HELM" push "$tmp/$name-$version.tgz" "oci://$CHART_REPO" >/dev/null

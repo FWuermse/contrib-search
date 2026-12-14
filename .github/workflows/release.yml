@@ -20,6 +20,12 @@ name: release
 # that version, then a GitHub release is created.
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g. 0.1.0 or 0.1.0-rc.1) from the selected branch'
+        type: string
+        required: true
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
@@ -33,7 +39,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tag:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    uses: platform-mesh/.github/.github/workflows/job-tag-version.yml@e3d595b1be2ddc3a440dbe1591677e82e75d69e5
+    permissions:
+      contents: read
+    with:
+      version: ${{ inputs.version }}
+    secrets:
+      PM_PUBLISHER_PRIVATE_KEY: ${{ secrets.PM_PUBLISHER_PRIVATE_KEY }}
+
   version:
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
