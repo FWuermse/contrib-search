@@ -48,6 +48,7 @@ service matches the snapshot:
                 - serve
                 - --port=8080
                 - --log-level=info
+                - --user-claim=email
                 - --kubeconfig=/api-kubeconfig/kubeconfig
                 - --is-local=true
                 - --local-development-org=sap

@@ -22,6 +22,9 @@ deployment:
 
 logLevel: info
 
+# -- JWT claim used as the OpenFGA user. Must match the Security Operator setting.
+userClaim: email
+
 service:
   port: 8080
 

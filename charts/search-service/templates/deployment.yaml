@@ -26,6 +26,7 @@ spec:
           - serve
           - --port={{ .Values.service.port }}
           - --log-level={{ .Values.logLevel }}
+          - {{ printf "--user-claim=%s" .Values.userClaim | quote }}
           {{- if .Values.kubeconfigSecret }}
           - --kubeconfig=/api-kubeconfig/kubeconfig
           {{- end }}
